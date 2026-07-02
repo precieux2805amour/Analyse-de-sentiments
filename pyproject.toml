@@ -1,0 +1,38 @@
+[project]
+name = "datamining-project-app"
+version = "0.1.0"
+description = "Système d'analyse de sentiments en français (lexique / TF-IDF / DistilCamemBERT) — UI Flet"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    # Cœur Data Mining + données
+    "datasets>=5.0.0",
+    "joblib>=1.5.3",
+    "scikit-learn>=1.9.0",
+    "pandas>=2.0",
+    # Interface graphique
+    "flet>=0.28,<0.29",
+    # Prétraitement français
+    "spacy>=3.7",
+    # Moteur lexique
+    "textblob>=0.18",
+    "textblob-fr>=0.2.0",
+    # Restitution
+    "wordcloud>=1.9",
+    "matplotlib>=3.8",
+    "flet-desktop==0.28.3",
+    "fastapi>=0.136.3",
+    "uvicorn>=0.49.0",
+    "python-multipart>=0.0.32",
+]
+
+[project.optional-dependencies]
+# Moteur ML avancé (référence état de l'art). Installation lourde (~1 Go).
+#   uv sync --extra camembert
+camembert = [
+    "transformers>=4.40",
+    "torch>=2.2",
+]
+
+[dependency-groups]
+dev = ["pytest>=8.0"]

@@ -1,0 +1,189 @@
+\documentclass[11pt,a4paper]{article}
+
+% ---------- Encodage & langue ----------
+\usepackage{fontspec}      % moteur XeTeX (tectonic) : polices système
+\usepackage{polyglossia}
+\setdefaultlanguage{french}
+
+% Police propre et moderne si disponible, sinon Latin Modern par défaut.
+\IfFontExistsTF{Inter}{\setmainfont{Inter}}{}
+\setmonofont{FiraCode Nerd Font Mono}[Scale=0.9]
+
+% ---------- Mise en page ----------
+\usepackage[a4paper,margin=2.4cm]{geometry}
+\usepackage{microtype}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage[hidelinks]{hyperref}
+
+% Palette (rappel de la maquette : vert doux + gris ardoise)
+\definecolor{accent}{HTML}{16A34A}
+\definecolor{ardoise}{HTML}{334155}
+\definecolor{grisclair}{HTML}{F1F5F9}
+
+\titleformat{\section}{\Large\bfseries\color{accent}}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\large\bfseries\color{ardoise}}{\thesubsection}{0.5em}{}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\small\color{ardoise}Analyse de sentiments en français}
+\rhead{\small\color{ardoise}Master IG/ID — Data Mining}
+\cfoot{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\setlist{itemsep=2pt,topsep=3pt}
+
+\newcommand{\code}[1]{\texttt{\small #1}}
+
+% ---------- Titre ----------
+\title{\vspace{-1.5cm}\textbf{\color{accent}Système d'analyse de sentiments en français}\\[4pt]
+\large Document de conception et de fonctionnement}
+\author{Projet d'application en Data Mining — Master IG/ID, ENEAM/UAC}
+\date{Année universitaire 2025--2026}
+
+\begin{document}
+\maketitle
+\thispagestyle{fancy}
+
+\begin{abstract}
+\noindent
+Ce document décrit, en langage simple, ce que fait l'application, comment elle
+est construite et pourquoi chaque choix a été fait. L'objectif : qu'une personne
+non spécialiste comprenne l'ensemble du fonctionnement, et qu'un évaluateur
+retrouve la justification méthodologique de chaque brique.
+\end{abstract}
+
+% =====================================================================
+\section{À quoi sert l'application}
+On lui donne du texte en français — une phrase, un fichier, ou des messages
+issus de réseaux sociaux — et elle répond : ce texte est-il \textbf{positif},
+\textbf{négatif} ou \textbf{neutre}. C'est de l'\emph{analyse de sentiments}.
+
+Le sujet impose d'illustrer \textbf{deux approches} vues en cours : l'approche
+par \emph{lexique} (dictionnaire de mots) et l'approche par \emph{apprentissage
+automatique} (machine learning). L'application en propose trois, pour enrichir
+la comparaison.
+
+% =====================================================================
+\section{L'idée générale : une chaîne en quatre étapes (I-P-A-R)}
+Le texte avance comme sur un tapis roulant et traverse quatre postes.
+
+\begin{enumerate}[label=\textbf{\arabic*.}]
+  \item \textbf{Ingestion} — faire entrer le texte : saisie directe, fichier
+        \code{.txt}, ou fichier \code{CSV/JSON} (ex. export de tweets, avec
+        choix de la colonne à analyser).
+  \item \textbf{Prétraitement} — nettoyer le texte : on retire liens,
+        \code{@mentions}, \code{\#hashtags} et émojis (comme on lave les
+        légumes avant de cuisiner).
+  \item \textbf{Analyse} — juger le texte : c'est ici qu'on décide
+        positif / négatif / neutre.
+  \item \textbf{Restitution} — présenter le résultat : graphique en camembert,
+        nuage de mots, tableau détaillé, export.
+\end{enumerate}
+
+Chaque poste correspond à un dossier du projet :
+\code{ingestion/}, \code{pretraitement/}, \code{moteurs/}, \code{ui/}.
+
+% =====================================================================
+\section{Le cœur : les trois « moteurs » d'analyse}
+Un \emph{moteur} est une façon de juger un texte. On en propose trois,
+sélectionnables dans un menu déroulant.
+
+\begin{center}
+\renewcommand{\arraystretch}{1.4}
+\begin{tabular}{@{}p{3.2cm}p{6.2cm}p{4.6cm}@{}}
+\toprule
+\textbf{Moteur} & \textbf{Comment il décide} & \textbf{Image mentale} \\
+\midrule
+\textbf{Lexique} \newline \code{lexique.py} &
+Dictionnaire de polarité : « magnifique » $=+$, « nul » $=-$. Il additionne. &
+Un correcteur avec une liste de mots gentils / méchants. \\
+\textbf{TF-IDF} \newline \code{tfidf.py} &
+A \emph{appris} sur $\sim$200\,000 critiques Allociné ce qui est positif /
+négatif. Cœur Data Mining, explicable. &
+Un élève ayant révisé des milliers d'exemples. \\
+\textbf{CamemBERT} \newline \code{camembert.py} &
+Grande IA pré-entraînée qui comprend le contexte (note de 1 à 5 étoiles). &
+Le professeur expérimenté. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{Le point malin (patron \emph{Strategy}).}
+Les trois moteurs s'utilisent de la même façon : on appelle toujours
+\code{.analyser(texte)}. L'écran n'a donc pas besoin de savoir lequel il
+manipule — il les interchange comme des piles. Cette « prise commune » est
+définie dans \code{moteurs/base.py}.
+
+% =====================================================================
+\section{Ce que renvoie un moteur}
+Pour un texte, le moteur produit une fiche (\code{ResultatAnalyse}) :
+\begin{itemize}
+  \item \textbf{polarité} : positif / neutre / négatif ;
+  \item \textbf{score} : probabilité que ce soit positif (entre 0 et 1) ;
+  \item \textbf{confiance} : à quel point le moteur est sûr de lui
+        ($\max(p,\,1-p)$, dans $[0.5,\,1]$).
+\end{itemize}
+Pour plusieurs textes, il fournit un bilan global (\code{ResultatCorpus}) :
+distribution (« 62\,\% positif, 28\,\% négatif\dots »), polarité majoritaire,
+score moyen.
+
+\paragraph{La « zone neutre ».}
+Allociné ne connaît que positif / négatif (pas de neutre). Astuce : si le score
+tombe au milieu (par défaut entre 0.40 et 0.60), on classe « neutre ». Un
+curseur dans l'écran permet de régler cette bande.
+
+% =====================================================================
+\section{L'écran (interface graphique)}
+L'interface actuelle est faite avec \textbf{Flet} (vraie fenêtre graphique en
+Python). Deux colonnes : à gauche les réglages (source, moteur, curseur de zone
+neutre, bouton \emph{Analyser}) ; à droite les résultats (camembert, nuage de
+mots, tableau, mots influents, export). Particularité soignée : le moteur
+CamemBERT, lent à charger ($\sim$15\,s), est préparé en arrière-plan dès le
+démarrage pour éviter toute attente au premier clic.
+
+\medskip
+\noindent\emph{Évolution prévue} : migration de l'interface vers une pile web
+moderne (Tauri + frontend web), avec mode clair / sombre, polices modernes, et
+une présentation des résultats sous forme de tableau enrichi (sentiment +
+émoticône, confiance, score). Le moteur Python reste inchangé et sera exposé via
+une API locale.
+
+% =====================================================================
+\section{L'entraînement du modèle TF-IDF}
+Le script \code{entrainement.py} est lancé \textbf{une seule fois}. Il télécharge
+les critiques Allociné, fait « réviser » le moteur TF-IDF, puis sauvegarde le
+résultat dans \code{modele\_tfidf\_allocine.joblib}. Ensuite l'application charge
+ce fichier en $\sim$1\,seconde, sans re-réviser. La discipline train / validation
+/ test est respectée : l'hyperparamètre $C$ est réglé sur la validation, le test
+n'est évalué qu'une seule fois. Performance attendue : $\sim$93--95\,\%
+d'exactitude (TF-IDF) contre $\sim$96--97\,\% (CamemBERT).
+
+% =====================================================================
+\section{Difficultés rencontrées et corrections}
+\begin{enumerate}[label=\textbf{\arabic*.}]
+  \item \textbf{Dataset \code{allocine} introuvable} : la nouvelle version de la
+        bibliothèque exige un identifiant complet \code{namespace/nom}.
+        Corrigé en \code{tblard/allocine}.
+  \item \textbf{Flet plantait} (\code{on\_change} inconnu) : l'environnement avait
+        installé Flet 0.85 (version expérimentale qui casse l'API). Figé en
+        Flet 0.28 (API classique stable).
+  \item \textbf{\code{libmpv.so.1} manquant} : la fenêtre native de Flet réclame
+        une bibliothèque système absente sous Garuda. Solution : lancement en
+        mode navigateur (même rendu, aucune dépendance système).
+\end{enumerate}
+
+% =====================================================================
+\section{Pour faire fonctionner l'application}
+\begin{verbatim}
+uv run python -m spacy download fr_core_news_sm   # nuage de mots
+uv run entrainement.py                            # active le moteur TF-IDF
+uv run main.py                                    # lance l'application
+\end{verbatim}
+Tant que \code{entrainement.py} n'a pas été lancé, le moteur TF-IDF n'apparaît
+pas dans le menu ; les moteurs Lexique et CamemBERT restent disponibles.
+
+\end{document}
